@@ -1,0 +1,128 @@
+openapi: 3.1.0
+info:
+  title: Allocra API
+  version: 5.0.0
+  description: Engineering contract for the Allocra v5.0 Google Cloud architecture.
+servers:
+  - url: https://api.example.invalid
+paths:
+  /health:
+    get:
+      operationId: health
+      responses:
+        "200":
+          description: Service healthy
+  /auth/signup:
+    post:
+      tags: [Auth]
+      responses:
+        "200": {description: Identity Platform signup completed}
+  /auth/me:
+    get:
+      tags: [Auth]
+      responses:
+        "200": {description: Current Allocra user}
+  /workspaces:
+    post:
+      tags: [Workspaces]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, monitoring_mode]
+              properties:
+                name: {type: string}
+                monitoring_mode: {type: string, enum: [MONITORED, UNMONITORED]}
+      responses:
+        "201": {description: Workspace created}
+        "422": {description: Monitoring mode or validation failure}
+  /projects/{project_id}/tasks:
+    post:
+      tags: [Tasks]
+      parameters:
+        - {name: project_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "201": {description: Task created}
+  /projects/{project_id}/allocate:
+    post:
+      tags: [Allocation]
+      parameters:
+        - {name: project_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {description: Allocation run completed or partial}
+        "202": {description: Allocation queued for worker execution}
+  /allocation-runs/{run_id}/approve:
+    post:
+      tags: [Allocation]
+      parameters:
+        - {name: run_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {description: Allocation proposal approved}
+        "428": {description: OTP required}
+  /ai/chat:
+    post:
+      tags: [AI]
+      responses:
+        "200": {description: Grounded streamed response}
+        "503": {description: AI unavailable}
+  /ai/tools/{tool_name}/invoke:
+    post:
+      tags: [AI]
+      parameters:
+        - {name: tool_name, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {description: Uniform tool result}
+        "403": {description: Permission denied}
+  /billing/vouchers/redeem:
+    post:
+      tags: [Billing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string}
+      responses:
+        "200": {description: Voucher redeemed}
+        "422": {description: VOUCHER_INVALID}
+        "409": {description: VOUCHER_NOT_APPLICABLE}
+        "429": {description: Redeem rate limited}
+  /admin/vouchers:
+    post:
+      tags: [Billing]
+      responses:
+        "201": {description: Voucher issued}
+        "403": {description: SUPER_ADMIN required}
+        "428": {description: OTP required}
+    get:
+      tags: [Billing]
+      responses:
+        "200": {description: Voucher list}
+  /admin/vouchers/{voucher_id}:
+    get:
+      tags: [Billing]
+      parameters:
+        - {name: voucher_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {description: Voucher detail including redemptions}
+  /admin/vouchers/{voucher_id}/revoke:
+    post:
+      tags: [Billing]
+      parameters:
+        - {name: voucher_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {description: Voucher revoked}
+        "428": {description: OTP required}
+components:
+  securitySchemes:
+    allocraBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+security:
+  - allocraBearer: []

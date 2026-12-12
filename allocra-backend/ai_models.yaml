@@ -1,0 +1,51 @@
+chat-fast:
+  logical_name: chat-fast
+  primary:
+    provider: vertex
+    region: asia-south1
+    model: gemini-flash
+  secondary:
+    provider: vertex
+    region: global
+    model: gemini-flash-lite
+  dev:
+    provider: mock
+    model: canned
+
+analysis-deep:
+  logical_name: analysis-deep
+  primary:
+    provider: vertex
+    region: asia-south1
+    model: gemini-pro
+  secondary:
+    provider: vertex
+    region: global
+    model: chat-fast
+  dev:
+    provider: mock
+    model: mock
+
+embed:
+  logical_name: embed
+  primary:
+    provider: vertex
+    region: asia-south1
+    model: gemini-embedding-001
+    dimensions: 768
+  secondary: null
+  dev:
+    provider: deterministic-fake
+    dimensions: 768
+
+speech:
+  logical_name: speech
+  primary:
+    provider: vertex
+    region: asia-south1
+    model: gemini-native-audio
+  secondary:
+    provider: google-speech
+    region: asia-south1
+  dev:
+    provider: mock

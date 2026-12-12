@@ -16,13 +16,12 @@ than CRUD:
 | Transactional outbox | §3.2 | Same-transaction atomicity, consumer dedup on `event_id`, poison-event dead-lettering that never blocks siblings |
 | Agentic AI tool layer | §4.2–4.4 | All 11 tool contracts, AI-delegated principal bounded by both human ceiling AND tool contract, uniform failure model (denial ≠ fake success) |
 
-**Explicitly out of scope** (stubbed or omitted, not faked): Chat/Gantt/
-Billing/Reporting/Integrations/Analytics/ML persistence and business logic,
-real Azure AD B2C auth (replaced by a labeled `X-Demo-User-Id` header
-stub), real Gemini/Azure model calls (mock executors only), Cosmos DB /
-Redis (SQLite stands in with equivalent transactional semantics for what
-we actually rely on). This mirrors the PRD's own stance in §17: five real
-blockers, honestly scoped, rest is closed.
+**Target architecture:** Google Cloud and Cloud Run (v5.0). Existing POC
+tables and historical records are untouched; no migration assumption is made.
+Production database configuration requires `DATABASE_URL` and uses Cloud SQL
+PostgreSQL. Identity Platform verification and Allocra-minted JWT sessions
+replace demo/Clerk identity. Chat, Gantt, voucher, and GCP foundation slices
+are implemented alongside the original four-subsystem engineering subset.
 
 ## Run it
 

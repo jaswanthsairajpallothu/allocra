@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAuth as useClerkAuth } from "@clerk/clerk-react";
+import { useIdentity } from "@/lib/identity";
 import { authApi } from "@/api/endpoints";
 import { extractError } from "@/api/helpers";
 import type { User } from "@/types";
@@ -9,7 +9,7 @@ import toast from "react-hot-toast";
  * Fetch current authenticated user. Single source of truth.
  */
 export function useMe(enabled = true) {
-  const { isLoaded, isSignedIn } = useClerkAuth();
+  const { isLoaded, isSignedIn } = useIdentity();
   return useQuery({
     queryKey: ["auth", "me"],
     queryFn: async (): Promise<User> => {

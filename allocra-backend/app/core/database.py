@@ -1,16 +1,21 @@
 """
-Postgres is the spec'd store (PRD §3.1). We use SQLite here purely as a
-portable stand-in with the same transactional semantics we actually rely
-on (single-store ACID transaction for the outbox pattern, §3.2). Swapping
-the SQLALCHEMY_DATABASE_URL for a Postgres DSN is the only change needed
-to run this against real Postgres -- no application code depends on
-SQLite-specific behavior.
+Database configuration for Allocra v5.
+
+Production uses Cloud SQL PostgreSQL through DATABASE_URL. SQLite remains
+available only for local development and tests; it is not a fallback in
+production and must not be used as a data migration source.
 """
+import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-SQLALCHEMY_DATABASE_URL = "sqlite:///./allocra.db"
+environment = os.getenv("ENVIRONMENT", "dev")
+SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL")
+if not SQLALCHEMY_DATABASE_URL:
+    if environment == "prod":
+        raise RuntimeError("DATABASE_URL is required in production.")
+    SQLALCHEMY_DATABASE_URL = "sqlite:///./allocra.db"
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL,

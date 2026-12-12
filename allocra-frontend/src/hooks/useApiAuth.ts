@@ -1,9 +1,9 @@
-import { useAuth } from "@clerk/clerk-react";
+import { useIdentity } from "@/lib/identity";
 import { useEffect, useRef } from "react";
 import { setupInterceptors } from "@/lib/api";
 
 export function useApiAuth() {
-  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const { getToken, isLoaded, isSignedIn } = useIdentity();
   const initialized = useRef(false);
 
   useEffect(() => {

@@ -61,6 +61,18 @@ class ToolTimeout(AllocraError):
     code, status_code = "TOOL_TIMEOUT", 503
 
 
+class OtpRequired(AllocraError):
+    code, status_code = "OTP_REQUIRED", 428
+
+
+class VoucherInvalid(AllocraError):
+    code, status_code = "VOUCHER_INVALID", 422
+
+
+class VoucherNotApplicable(AllocraError):
+    code, status_code = "VOUCHER_NOT_APPLICABLE", 409
+
+
 async def allocra_exception_handler(request: Request, exc: AllocraError):
     return JSONResponse(
         status_code=exc.status_code,

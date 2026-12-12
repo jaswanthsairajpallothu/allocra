@@ -8,8 +8,8 @@ import {
   Sparkles,
   Building2,
 } from "lucide-react";
-import { UserButton } from "@clerk/clerk-react";
 import { Button } from "@/components/ui/button";
+import { useIdentity } from "@/lib/identity";
 import { Badge } from "@/components/ui/badge";
 import { useUnreadCount } from "@/hooks/useNotifications";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -28,6 +28,8 @@ const nav = [
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { data: unread } = useUnreadCount();
   const current = useWorkspaceStore((s) => s.current);
+  const { signOut } = useIdentity();
+  const navigate = useNavigate();
   return (
     <div className="flex h-full flex-col gap-2 p-4">
       <div className="mb-4 flex items-center gap-2 px-2">
@@ -81,7 +83,16 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
 
       <div className="mt-auto flex items-center justify-between rounded-xl border border-border bg-card p-3">
-        <UserButton afterSignOutUrl="/sign-in" />
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={async () => {
+            await signOut();
+            navigate("/sign-in", { replace: true });
+          }}
+        >
+          Sign out
+        </Button>
         <Button size="sm" variant="ghost" asChild>
           <NavLink to="/billing">Upgrade</NavLink>
         </Button>

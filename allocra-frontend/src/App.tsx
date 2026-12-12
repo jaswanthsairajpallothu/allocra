@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-route
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ClerkProvider } from "@clerk/clerk-react";
+import { IdentityProvider, isIdentityConfigured } from "@/lib/identity";
 import { Toaster as HotToaster } from "react-hot-toast";
 
 import SignInPage from "./pages/SignInPage";
@@ -29,17 +29,17 @@ const queryClient = new QueryClient({
   },
 });
 
-const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
-
-function MissingClerkKey() {
+function MissingIdentityConfiguration() {
   return (
     <div className="flex min-h-screen items-center justify-center surface-mesh p-6">
       <div className="max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-[var(--shadow-md)]">
         <h1 className="text-2xl font-bold gradient-text">Allocra</h1>
         <p className="mt-3 text-sm text-muted-foreground">
-          Add your <code className="rounded bg-muted px-1.5 py-0.5">VITE_CLERK_PUBLISHABLE_KEY</code>{" "}
-          to <code className="rounded bg-muted px-1.5 py-0.5">.env</code> and restart the
-          dev server to enable authentication.
+          Configure <code className="rounded bg-muted px-1.5 py-0.5">VITE_FIREBASE_API_KEY</code>,
+          <code className="rounded bg-muted px-1.5 py-0.5"> VITE_FIREBASE_AUTH_DOMAIN</code>,
+          <code className="rounded bg-muted px-1.5 py-0.5"> VITE_FIREBASE_PROJECT_ID</code>, and
+          <code className="rounded bg-muted px-1.5 py-0.5"> VITE_FIREBASE_APP_ID</code> in
+          <code className="rounded bg-muted px-1.5 py-0.5"> .env</code>.
         </p>
         <p className="mt-2 text-xs text-muted-foreground">
           Also set <code className="rounded bg-muted px-1.5 py-0.5">VITE_API_URL</code> to your backend URL.
@@ -59,22 +59,18 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ClerkWithRouter({ children }: { children: React.ReactNode }) {
+function IdentityWithRouter({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   return (
-    <ClerkProvider
-      publishableKey={PUBLISHABLE_KEY}
-      routerPush={(to) => navigate(to)}
-      routerReplace={(to) => navigate(to, { replace: true })}
-    >
+    <IdentityProvider>
       <Shell>{children}</Shell>
-    </ClerkProvider>
+    </IdentityProvider>
   );
 }
 
 const App = () => {
-  if (!PUBLISHABLE_KEY || PUBLISHABLE_KEY === "pk_test_replace_me") {
-    return <MissingClerkKey />;
+  if (!isIdentityConfigured()) {
+    return <MissingIdentityConfiguration />;
   }
   return (
     <QueryClientProvider client={queryClient}>
@@ -83,7 +79,7 @@ const App = () => {
         <Sonner />
         <HotToaster position="top-right" />
         <BrowserRouter>
-          <ClerkWithRouter>
+          <IdentityWithRouter>
             <Routes>
               {/* Public auth routes */}
               <Route
@@ -211,7 +207,7 @@ const App = () => {
                 }
               />
             </Routes>
-          </ClerkWithRouter>
+          </IdentityWithRouter>
         </BrowserRouter>
       </TooltipProvider>
     </QueryClientProvider>

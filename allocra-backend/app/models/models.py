@@ -195,3 +195,126 @@ class OnboardingSession(Base):
     status: Mapped[str] = mapped_column(String, default="IN_PROGRESS")  # IN_PROGRESS|COMPLETED|ABANDONED
     started_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     completed_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+
+
+class Subscription(Base):
+    __tablename__ = "subscriptions"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"))
+    tier: Mapped[str] = mapped_column(String)
+    status: Mapped[str] = mapped_column(String, default="ACTIVE")
+    source: Mapped[str] = mapped_column(String, default="PAID")  # PAID | VOUCHER
+    voucher_id: Mapped[str] = mapped_column(String, nullable=True)
+    current_period_end: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Voucher(Base):
+    __tablename__ = "vouchers"
+    __table_args__ = (
+        CheckConstraint("duration_days BETWEEN 1 AND 730", name="ck_voucher_duration"),
+        CheckConstraint("redemption_count <= max_redemptions", name="ck_voucher_redemption_limit"),
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    code_hash: Mapped[str] = mapped_column(String, unique=True)
+    code_prefix: Mapped[str] = mapped_column(String)
+    tier: Mapped[str] = mapped_column(String)
+    entitlement_overrides: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    duration_days: Mapped[int] = mapped_column(Integer)
+    redeem_by: Mapped[datetime] = mapped_column(DateTime)
+    max_redemptions: Mapped[int] = mapped_column(Integer, default=1)
+    redemption_count: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String, default="ISSUED")
+    reason: Mapped[str] = mapped_column(String)
+    issued_by: Mapped[str] = mapped_column(String)
+    issued_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    revoked_by: Mapped[str | None] = mapped_column(String, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoke_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+
+
+class VoucherRedemption(Base):
+    __tablename__ = "voucher_redemptions"
+    __table_args__ = (
+        UniqueConstraint("voucher_id", "user_id", name="uq_voucher_user"),
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    voucher_id: Mapped[str] = mapped_column(String, ForeignKey("vouchers.id"))
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"))
+    subscription_id: Mapped[str] = mapped_column(String, ForeignKey("subscriptions.id"))
+    redeemed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Channel(Base):
+    __tablename__ = "channels"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    workspace_id: Mapped[str] = mapped_column(String, ForeignKey("workspaces.id"))
+    name: Mapped[str] = mapped_column(String)
+    last_seq: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ChannelMember(Base):
+    __tablename__ = "channel_members"
+    __table_args__ = (UniqueConstraint("channel_id", "user_id", name="uq_channel_user"),)
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    channel_id: Mapped[str] = mapped_column(String, ForeignKey("channels.id"))
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"))
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    channel_id: Mapped[str] = mapped_column(String, ForeignKey("channels.id"))
+    sender_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"))
+    sequence_number: Mapped[int] = mapped_column(Integer)
+    body: Mapped[str] = mapped_column(String)
+    client_message_id: Mapped[str] = mapped_column(String, nullable=True)
+    thread_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MessageReaction(Base):
+    __tablename__ = "message_reactions"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    message_id: Mapped[str] = mapped_column(String, ForeignKey("messages.id"))
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"))
+    emoji: Mapped[str] = mapped_column(String)
+
+
+class MessageAttachment(Base):
+    __tablename__ = "message_attachments"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    message_id: Mapped[str] = mapped_column(String, ForeignKey("messages.id"))
+    object_key: Mapped[str] = mapped_column(String)
+    scan_status: Mapped[str] = mapped_column(String, default="PENDING")
+
+
+class MessageRevision(Base):
+    __tablename__ = "message_revisions"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    message_id: Mapped[str] = mapped_column(String, ForeignKey("messages.id"))
+    previous_body: Mapped[str] = mapped_column(String)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class GanttTask(Base):
+    __tablename__ = "gantt_tasks"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    project_id: Mapped[str] = mapped_column(String, ForeignKey("projects.id"))
+    title: Mapped[str] = mapped_column(String)
+    start_at: Mapped[datetime] = mapped_column(DateTime)
+    finish_at: Mapped[datetime] = mapped_column(DateTime)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class GanttDependency(Base):
+    __tablename__ = "gantt_dependencies"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    project_id: Mapped[str] = mapped_column(String, ForeignKey("projects.id"))
+    predecessor_id: Mapped[str] = mapped_column(String, ForeignKey("gantt_tasks.id"))
+    successor_id: Mapped[str] = mapped_column(String, ForeignKey("gantt_tasks.id"))
+    dependency_type: Mapped[str] = mapped_column(String, default="FS")
+    lag_days: Mapped[int] = mapped_column(Integer, default=0)
+    auto_propagate: Mapped[bool] = mapped_column(Boolean, default=True)

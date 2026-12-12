@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import { useAuth } from "@clerk/clerk-react";
+import { useIdentity } from "@/lib/identity";
 import { useMe } from "@/hooks/useAuth";
 
 export function ProtectedRoute({
@@ -16,7 +16,7 @@ export function ProtectedRoute({
   redirectAuthenticatedTo?: string;
   redirectOnboardedTo?: string;
 }) {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn } = useIdentity();
   const { data: user, isLoading, isError } = useMe(isLoaded && isSignedIn === true);
   const location = useLocation();
 
@@ -25,7 +25,7 @@ export function ProtectedRoute({
 
   const isOnboardingRoute = location.pathname.startsWith("/onboarding");
 
-  // 1. Wait for Clerk
+  // 1. Wait for Identity Platform
   if (!isLoaded) {
     return <div className="min-h-screen bg-background" />;
   }

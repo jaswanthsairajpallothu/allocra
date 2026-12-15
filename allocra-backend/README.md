@@ -1,27 +1,32 @@
-# Allocra Backend — Engineering Subset (RBAC / Allocation / Outbox / Agentic AI)
+# Allocra Backend — Closed-Beta Work in Progress
 
-## What this is, honestly
+The authoritative product and closed-beta scope is in the repository's
+`ALLOCRA_PRD_V5.md`. This backend is **not yet a deployable v5 release**.
+Existing POC tables and records must remain untouched.
 
-The full Allocra v4 PRD spans ~19 domains and 47 subsidiary engineering
-decisions — a multi-quarter build for a team. Building all of it shallowly
-would produce no defensible depth anywhere. Instead, this repo builds
-**four subsystems to full spec fidelity**, chosen because they're the ones
-that actually demonstrate systems-design and applied-AI judgment rather
-than CRUD:
+## Current implementation
 
 | Subsystem | PRD ref | What's implemented |
 |---|---|---|
-| Four-principal RBAC engine | §2.2 | Platform/Role/Policy 3-layer eval, revoke-only policy layer, hard capability ceilings, object-level checks, System + Support principals |
-| Deterministic allocation engine | §5 | Exact scoring formula, two-phase eligibility, tie-break order, self-approval, reproducibility snapshot (ED-025) |
-| Transactional outbox | §3.2 | Same-transaction atomicity, consumer dedup on `event_id`, poison-event dead-lettering that never blocks siblings |
-| Agentic AI tool layer | §4.2–4.4 | All 11 tool contracts, AI-delegated principal bounded by both human ceiling AND tool contract, uniform failure model (denial ≠ fake success) |
+| RBAC | §3.2 | Role/policy evaluation foundations and unit tests; production Identity Platform session and tenant enforcement remain incomplete |
+| Allocation | §5 | Deterministic scoring and API foundation; production database, locking, large-run worker, and SLO validation remain incomplete |
+| Outbox | §2.4 | Same-transaction outbox model; relay is in-process and is not yet a Pub/Sub publisher |
+| AI tools | §4 | Tool authorization contracts; tool executors are mocks, not production Vertex/domain implementations |
+| Voucher/collaboration | §3.7/§6 | Initial schema/API foundations; vouchers are deferred for beta and Chat is out of scope |
 
-**Target architecture:** Google Cloud and Cloud Run (v5.0). Existing POC
-tables and historical records are untouched; no migration assumption is made.
-Production database configuration requires `DATABASE_URL` and uses Cloud SQL
-PostgreSQL. Identity Platform verification and Allocra-minted JWT sessions
-replace demo/Clerk identity. Chat, Gantt, voucher, and GCP foundation slices
-are implemented alongside the original four-subsystem engineering subset.
+## Approved beta boundaries
+
+- Free, closed beta, India only, resources in `asia-south1`.
+- Separate dev and prod Google Cloud projects. The selected budget policy is
+  INR 150/month in billing alerts per project (60%, 80%, 90%, 100%) plus a
+  200-credit monthly AI quota per workspace; no project-wide hard spend cap was
+  selected. Distinct project IDs and the billing account ID have been supplied;
+  verify the projects exist and are linked to that billing account before apply.
+- No migration or modification of existing POC data/tables.
+- Chat, realtime, Billing, vouchers, Reports, Analytics, Files, Gantt UI,
+  Support, ML, BYOK, visual ingestion, and non-GitHub integrations are deferred
+  or out of scope as recorded in the PRD.
+- Google Cloud budget resources send alerts; they do not enforce a hard spend cap.
 
 ## Run it
 
@@ -38,16 +43,22 @@ python3 -m venv venv
 ./venv/bin/pytest tests/ -v
 ```
 
-33 tests, all passing, covering: every RBAC rule the PRD calls load-bearing
-(Owner-exclusive rights, hard ceilings, revoke-only policy, archived-project
-read-only, object-level task ownership, System/Support principal scoping),
-hand-computed allocation scoring golden cases, outbox atomicity + dead-letter
-behavior, and AI tool permission enforcement (including the "denial must
-never look like success" property).
+Run the test suite against the current tree. Passing unit tests validate only
+the implemented subset; they do not constitute the PRD's 20 end-to-end flows,
+tenant-isolation validation, integration tests, failure-injection suite, or
+production acceptance.
 
-## Where to go next, in priority order
+## Remaining beta-critical work
 
-1. `openapi.yaml` generation from these routes (FastAPI gives you this for free via `/openapi.json`) — closes FGR-001 for this subset.
-2. Real Postgres + Alembic migrations (swap `app/core/database.py`'s URL — no other code changes needed).
-3. Real Gemini/Azure OpenAI provider classes implementing `ai_tools.py`'s executor interface, with the fallback-on-timeout logic from ADR-013.
-4. The remaining 6 Chat entities (§06.1) if Chat is next in your scope decision — nothing here blocks that.
+1. Complete secure Identity Platform sign-in exchange, rotating refresh sessions,
+   and production cookie/session handling.
+2. Replace startup `create_all()` with reviewed Alembic migrations; implement
+   PostgreSQL RLS and tenant context without touching POC tables.
+3. Implement and test permission-filtered text knowledge ingestion/retrieval,
+   live Vertex AI Q&A, and actual allocation/Gantt-analysis tool handlers.
+4. Implement GitHub App sync and in-app notification delivery.
+5. Replace the in-process relay with Pub/Sub publishing and deploy the API and
+   worker to Cloud Run. Do not add a realtime service while Chat is deferred.
+6. Add complete beta API/DB contracts, security/isolation tests, CI/CD, and
+   deployment gates. Apply the selected budget alerts and workspace AI quota;
+   do not represent either as a project-wide spend cap.

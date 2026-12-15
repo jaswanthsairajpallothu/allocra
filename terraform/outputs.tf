@@ -3,7 +3,7 @@ output "postgres_connection_name" {
 }
 
 output "redis_host" {
-  value = google_redis_instance.cache.host
+  value = var.enable_memorystore ? google_redis_instance.cache[0].host : null
 }
 
 output "objects_bucket" {

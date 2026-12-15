@@ -15,6 +15,63 @@
 > This edition rebuilds v4.4 with changed decisions in four places: **cloud/stack/database/language**, **performance targets**, **pricing (platform-issued vouchers)**, and the **corrections** listed in §0.2. Everything not listed in §0.1 is carried forward from v4.4 unchanged, including every formula, state machine and permission rule.
 > Markers: ✅ decided · 🟡 proposed default, needs one-line sign-off · 🔴 open, owned by Product/Legal/Finance · 🆕 new in v5.0 · 🔁 changed from v4.4.
 
+## Approved Closed-Beta Scope Amendment — 15 December 2026
+
+This amendment records the owner's approved launch scope and overrides conflicting
+v5.0 sections below for the closed beta. The beta is **free, India-only, and
+deployed only in `asia-south1`**. Keep the existing POC data and tables untouched.
+Do not provision any resource in `asia-south2`.
+
+### Beta domain scope
+
+| Classification | Domains and behavior |
+|---|---|
+| MUST | Auth, Users, Workspaces, Members, Projects, Tasks, Allocation, and Audit |
+| MUST | AI Q&A with permission-filtered knowledge retrieval; `run_allocation`; read-only `analyze_gantt` |
+| MUST | Append-only Postgres audit storage; application role has `INSERT` and `SELECT` only. No WORM export or hash chain |
+| MUST, but deferred from this beta | Vouchers; vouchers ship only when Billing returns to scope |
+| SHOULD | Knowledge with text ingestion only; GitHub App integration only; in-app notifications only |
+| DEFERRED | Gantt UI (retain task-dependency data model), Chat, Reports, Analytics, Billing, Files, and integrations other than GitHub |
+| OUT | Support access, ML models, BYOK, visual knowledge ingestion |
+
+The explicit voucher deferral with Billing takes precedence over its initial MUST
+classification for this beta. The beta is free and does not process payments.
+AI uses a free-tier cap of 200 credits per workspace per month. Configure
+monthly GCP billing-budget alerts of INR 150 per project, with notifications at
+60%, 80%, 90%, and 100% of budget. The owner selected alerts plus the workspace
+AI cap, with no project-wide hard spend cap; budget alerts are notifications and
+do not stop spending. AI credit pricing and voucher cost limits are deferred.
+
+### Beta policy and operations
+
+- Monitoring is moot while Chat is deferred. If Chat returns, default to
+  `UNMONITORED`; policy changes are not retroactive.
+- Data-retention periods remain deferred. The beta is not launched in
+  jurisdictions requiring strict erasure guarantees.
+- India residency is not required for AI processing during beta. Provider
+  fallback remains Google-only.
+- Reject the proposed cross-region DR targets for beta: use the `asia-south1`
+  region only, one Cloud SQL instance, no cross-region replica, seven-day PITR,
+  daily backups, and single-region Cloud Storage. Revisit after real users.
+- Use two Google Cloud projects, one each for `dev` and `prod`. Cloud Run
+  minimum instances are 0 for dev and 1 for prod. Do not build or deploy a
+  realtime service until Chat is back in scope.
+- Do not use Memorystore Standard tier. If Redis is needed, use Basic tier or a
+  cheaper alternative until scale justifies an upgrade.
+- The selected budget policy is a monthly INR 150 GCP billing-budget alert per
+  project, with alert thresholds at 60%, 80%, 90%, and 100%, plus a 200-credit
+  monthly AI quota per workspace. The owner did not select a project-wide hard
+  spend cap. Budget alerts notify but do not stop spending. Secret material
+  belongs only in Secret Manager or GitHub Actions secrets; never commit or send
+  credentials in chat.
+- Beta capacity planning currently targets 20 workspaces, 200+ users in the
+  first month, and 20 concurrent users. The current task-volume estimate is
+  10+ tasks per project; this is a lower bound, not a maximum. Cloud SQL
+  availability is zonal; machine and disk sizing still need a capacity review.
+- AI latency targets are internal goals, not customer-facing promises. Audit
+  hash chaining, Reports, Analytics, report expiry, Billing, Coupons,
+  Chargebacks, BYOK, and visual ingestion are deferred.
+
 ---
 
 ## 0 · What Changed From v4.4

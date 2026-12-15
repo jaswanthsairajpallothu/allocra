@@ -4,19 +4,12 @@ import { setupInterceptors } from "@/lib/api";
 
 export function useApiAuth() {
   const { getToken, isLoaded, isSignedIn } = useIdentity();
-  const initialized = useRef(false);
+  const identityTokenRef = useRef(getToken);
+  identityTokenRef.current = getToken;
 
   useEffect(() => {
-    if (initialized.current) return;
-    initialized.current = true;
-    setupInterceptors(async () => {
-      try {
-        return await getToken();
-      } catch {
-        return null;
-      }
-    });
-  }, [getToken]);
+    setupInterceptors(() => identityTokenRef.current());
+  }, []);
 
   return { isLoaded, isSignedIn };
 }

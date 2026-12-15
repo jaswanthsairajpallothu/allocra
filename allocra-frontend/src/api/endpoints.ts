@@ -27,6 +27,7 @@ export const authApi = {
     in_app_notifications?: boolean;
   }) => api.patch<User>("/auth/notifications", data),
   deleteAccount: () => api.delete("/auth/me"),
+  logout: () => api.post("/auth/logout"),
 };
 
 // ── WORKSPACES ────────────────────────────────────────────────────────

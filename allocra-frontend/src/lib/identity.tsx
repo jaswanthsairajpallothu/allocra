@@ -12,9 +12,10 @@ import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
-  signOut,
+  signOut as firebaseSignOut,
   User,
 } from "firebase/auth";
+import { authApi } from "@/api/endpoints";
 
 type IdentityContextValue = {
   isLoaded: boolean;
@@ -77,7 +78,8 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
       await createUserWithEmailAndPassword(auth, email, password);
     },
     signOut: async () => {
-      if (auth) await signOut(auth);
+      await authApi.logout();
+      if (auth) await firebaseSignOut(auth);
     },
   }), [auth, isLoaded, user]);
 

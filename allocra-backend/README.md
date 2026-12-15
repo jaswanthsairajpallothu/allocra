@@ -8,7 +8,7 @@ Existing POC tables and records must remain untouched.
 
 | Subsystem | PRD ref | What's implemented |
 |---|---|---|
-| RBAC | §3.2 | Role/policy evaluation foundations and unit tests; production Identity Platform session and tenant enforcement remain incomplete |
+| Auth/RBAC | §2.7/§3.2 | Identity Platform exchange, HttpOnly access/refresh cookies, hashed rotating refresh tokens with replay revocation, CSRF checks, and role/policy foundations; production key management, migrations, and tenant enforcement remain incomplete |
 | Allocation | §5 | Deterministic scoring and API foundation; production database, locking, large-run worker, and SLO validation remain incomplete |
 | Outbox | §2.4 | Same-transaction outbox model; relay is in-process and is not yet a Pub/Sub publisher |
 | AI tools | §4 | Tool authorization contracts; tool executors are mocks, not production Vertex/domain implementations |
@@ -27,6 +27,20 @@ Existing POC tables and records must remain untouched.
   Support, ML, BYOK, visual ingestion, and non-GitHub integrations are deferred
   or out of scope as recorded in the PRD.
 - Google Cloud budget resources send alerts; they do not enforce a hard spend cap.
+
+## Authentication configuration
+
+- Set `IDENTITY_PLATFORM_PROJECT_ID` on the API; do not use a frontend `VITE_`
+  variable to configure server-side token verification.
+- Set `ALLOCRA_SESSION_SECRET` to a random secret of at least 32 bytes, injected
+  from Secret Manager in deployed environments.
+- Set `CORS_ORIGINS` to the exact frontend origin(s) in production. Credentialed
+  requests do not permit wildcard origins.
+- The frontend exchanges its Identity Platform ID token at `/auth/session`.
+  Allocra access and refresh tokens are then kept in HttpOnly cookies; the
+  refresh token is rotated on use and reuse revokes its session. `/auth/csrf`
+  bootstraps the readable CSRF token needed for cross-origin credentialed API
+  calls.
 
 ## Run it
 
@@ -50,10 +64,10 @@ production acceptance.
 
 ## Remaining beta-critical work
 
-1. Complete secure Identity Platform sign-in exchange, rotating refresh sessions,
-   and production cookie/session handling.
-2. Replace startup `create_all()` with reviewed Alembic migrations; implement
-   PostgreSQL RLS and tenant context without touching POC tables.
+1. Add reviewed Alembic migrations for the identity/session tables, then replace
+   production startup `create_all()`; implement PostgreSQL RLS and tenant context
+   without touching POC tables.
+2. Move session signing to managed key rotation via Cloud KMS.
 3. Implement and test permission-filtered text knowledge ingestion/retrieval,
    live Vertex AI Q&A, and actual allocation/Gantt-analysis tool handlers.
 4. Implement GitHub App sync and in-app notification delivery.

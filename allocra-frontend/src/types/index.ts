@@ -41,14 +41,14 @@ export interface User {
   id: string;
   email: string;
   name: string;
-  display_id: string;
-  avatar_url: string | null;
-  plan_tier: PlanTier;
-  onboarding_step: number;
-  onboarding_complete: boolean;
+  display_id?: string;
+  avatar_url?: string | null;
+  plan_tier?: PlanTier;
+  onboarding_step?: number;
+  onboarding_complete?: boolean;
   email_notifications?: boolean;
   in_app_notifications?: boolean;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface Workspace {

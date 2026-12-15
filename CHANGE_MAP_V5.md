@@ -54,6 +54,9 @@ POC records and manually created POC tables remain untouched.
 - Replace demo identity dependencies with Identity Platform verification and
   Allocra session management.
 - Add Identity Platform token verification and Allocra access/refresh session minting.
+- Exchange Identity Platform sign-in for HttpOnly cookie sessions; rotate hashed
+  refresh tokens, revoke on replay, and enforce CSRF for cookie-authenticated
+  mutations. Production key rotation and session-table migrations remain open.
 - Implement launch-scope domains first; keep voucher and Billing work deferred.
 - Retain task dependency data structures without shipping Gantt UI.
 - Add PostgreSQL RLS startup validation and per-request tenant context.
@@ -111,6 +114,6 @@ All feature decisions and deferrals are recorded in the PRD amendment above.
 - Existing backend is still only a partial implementation of the approved scope.
 - OpenAPI, schema contract, Terraform, model configuration, and some auth/voucher/
   collaboration foundations exist; they are not equivalent to production services.
-- Deployment is blocked pending production auth/session integration, migrations/RLS,
-  runtime service implementations, CI/CD, GCP configuration, and resolution of
-  the remaining project, billing, and sizing inputs.
+- Deployment is blocked pending session-table migrations and key rotation,
+  PostgreSQL RLS, remaining runtime services, CI/CD, GCP configuration, and
+  verification of project access/billing linkage and Cloud SQL sizing.

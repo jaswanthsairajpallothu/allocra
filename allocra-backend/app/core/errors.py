@@ -21,6 +21,14 @@ class AuthRequired(AllocraError):
     code, status_code = "AUTH_REQUIRED", 401
 
 
+class SessionRefreshRequired(AllocraError):
+    code, status_code = "SESSION_REFRESH_REQUIRED", 401
+
+
+class AuthConfigurationError(AllocraError):
+    code, status_code = "AUTH_CONFIGURATION_ERROR", 500
+
+
 class Forbidden(AllocraError):
     code, status_code = "FORBIDDEN", 403
 

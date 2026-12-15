@@ -7,7 +7,7 @@ Billing, Reports, Integrations) is explicitly out of scope for this pass
 rather than faked out with empty tables.
 """
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import (
     JSON,
@@ -27,6 +27,10 @@ from app.core.database import Base
 
 def _id() -> str:
     return uuid.uuid4().hex[:12]
+
+
+def _utcnow_naive() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class User(Base):
@@ -318,3 +322,36 @@ class GanttDependency(Base):
     dependency_type: Mapped[str] = mapped_column(String, default="FS")
     lag_days: Mapped[int] = mapped_column(Integer, default=0)
     auto_propagate: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class IdentityLink(Base):
+    __tablename__ = "identity_links"
+    __table_args__ = (
+        UniqueConstraint("provider_subject", name="uq_identity_provider_subject"),
+        UniqueConstraint("user_id", name="uq_identity_link_user"),
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"))
+    provider_subject: Mapped[str] = mapped_column(String)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive)
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    session_id: Mapped[str] = mapped_column(String, ForeignKey("auth_sessions.id"))
+    token_hash: Mapped[str] = mapped_column(String, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    replaced_by: Mapped[str | None] = mapped_column(String, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

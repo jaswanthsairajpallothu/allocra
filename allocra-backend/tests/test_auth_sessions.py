@@ -16,10 +16,25 @@ from app.api.routes_auth import (
     refresh_session,
 )
 from app.core.errors import AuthRequired, Forbidden, SessionRefreshRequired
-from app.models.models import AuthSession, IdentityLink, RefreshToken, User
+from app.models.models import (
+    AllocationRun,
+    AuthSession,
+    Project,
+    ProjectMembership,
+    RefreshToken,
+    Task,
+    User,
+    Workspace,
+    WorkspaceMembership,
+)
 
 
-def _request(cookies: dict[str, str], csrf_header: str | None = None) -> Request:
+def _request(
+    cookies: dict[str, str],
+    csrf_header: str | None = None,
+    path: str = "/auth/refresh",
+    path_params: dict[str, str] | None = None,
+) -> Request:
     cookie_header = "; ".join(f"{key}={value}" for key, value in cookies.items())
     headers = [(b"cookie", cookie_header.encode("ascii"))]
     if csrf_header:
@@ -30,12 +45,13 @@ def _request(cookies: dict[str, str], csrf_header: str | None = None) -> Request
         "http_version": "1.1",
         "method": "POST",
         "scheme": "http",
-        "path": "/auth/refresh",
-        "raw_path": b"/auth/refresh",
+        "path": path,
+        "raw_path": path.encode("ascii"),
         "query_string": b"",
         "headers": headers,
         "client": ("testclient", 50000),
         "server": ("testserver", 80),
+        "path_params": path_params or {},
     }
     return Request(scope)
 
@@ -88,6 +104,7 @@ def test_identity_exchange_sets_secure_http_only_cookies(monkeypatch, db_session
 
     access_token = access_cookie.split("=", 1)[1].split(";", 1)[0]
     principal = get_principal(
+        request=_request({}),
         authorization=None,
         access_cookie=access_token,
         x_demo_user_id=None,
@@ -97,9 +114,10 @@ def test_identity_exchange_sets_secure_http_only_cookies(monkeypatch, db_session
     )
     user = db_session.query(User).one()
     assert principal.user_id == user.id
-    assert db_session.query(IdentityLink).one().provider_subject == "identity-user-1"
+    assert user.id == "identity-user-1"
     with pytest.raises(AuthRequired, match="Invalid session token"):
         get_principal(
+            request=_request({}),
             authorization="Bearer identity-platform-token",
             access_cookie=None,
             x_demo_user_id=None,
@@ -107,6 +125,67 @@ def test_identity_exchange_sets_secure_http_only_cookies(monkeypatch, db_session
             x_workspace_id=None,
             db=db_session,
         )
+
+
+@pytest.mark.parametrize(
+    ("path", "path_params"),
+    [
+        ("/workspaces/workspace-1/projects", {"workspace_id": "workspace-1"}),
+        ("/projects/project-1/tasks", {"project_id": "project-1"}),
+        ("/tasks/task-1", {"task_id": "task-1"}),
+        ("/allocation-runs/run-1/approve", {"run_id": "run-1"}),
+    ],
+)
+def test_principal_derives_tenant_context_from_route_resource(
+    monkeypatch, db_session, path, path_params
+):
+    monkeypatch.setenv("ENVIRONMENT", "dev")
+    monkeypatch.setenv("ALLOCRA_ALLOW_DEMO_AUTH", "true")
+    db_session.add(User(id="route-user", email="route@example.com", name="Route User"))
+    workspace = Workspace(
+        id="workspace-1",
+        name="Workspace",
+        monitoring_mode="UNMONITORED",
+        owner_user_id="route-user",
+    )
+    db_session.add(workspace)
+    db_session.add(
+        WorkspaceMembership(
+            id="workspace-membership-1",
+            workspace_id=workspace.id,
+            user_id="route-user",
+            role="OWNER",
+        )
+    )
+    project = Project(id="project-1", workspace_id=workspace.id, name="Project")
+    db_session.add(project)
+    db_session.add(
+        ProjectMembership(
+            id="project-membership-1",
+            project_id=project.id,
+            user_id="route-user",
+            role="PROJECT_MANAGER",
+        )
+    )
+    db_session.add(
+        Task(id="task-1", project_id=project.id, title="Task")
+    )
+    db_session.add(AllocationRun(id="run-1", project_id=project.id, requested_by="route-user"))
+    db_session.flush()
+
+    principal = get_principal(
+        request=_request({}, path=path, path_params=path_params),
+        authorization=None,
+        access_cookie=None,
+        x_demo_user_id="route-user",
+        x_project_id=None,
+        x_workspace_id=None,
+        db=db_session,
+    )
+
+    assert principal.workspace_role == "OWNER"
+    if "workspace_id" not in path_params:
+        assert principal.project_role == "PROJECT_MANAGER"
 
 
 def test_refresh_rotates_token_and_replay_revokes_session(monkeypatch, db_session):
@@ -210,6 +289,7 @@ def test_logout_revokes_session_and_clears_cookies(monkeypatch, db_session):
     assert db_session.query(AuthSession).one().revoked_at is not None
     with pytest.raises(AuthRequired, match="invalid or expired"):
         get_principal(
+            request=_request({}),
             authorization=None,
             access_cookie=access,
             x_demo_user_id=None,
@@ -236,7 +316,6 @@ def test_session_exchange_rejects_invalid_identity_token(monkeypatch, db_session
         )
 
     assert db_session.query(User).count() == 0
-    assert db_session.query(IdentityLink).count() == 0
     assert db_session.query(AuthSession).count() == 0
 
 
@@ -246,6 +325,7 @@ def test_demo_identity_is_rejected_in_production(monkeypatch, db_session):
 
     with pytest.raises(AuthRequired, match="Authorization is required"):
         get_principal(
+            request=_request({}),
             authorization=None,
             access_cookie=None,
             x_demo_user_id="demo-user",

@@ -2,13 +2,14 @@
 
 The authoritative product and closed-beta scope is in the repository's
 `ALLOCRA_PRD_V5.md`. This backend is **not yet a deployable v5 release**.
-Existing POC tables and records must remain untouched.
+Beta uses a clean database; POC data is not copied or migrated. See
+`migrations/README.md` for the approved setup if POC tables share a target DB.
 
 ## Current implementation
 
 | Subsystem | PRD ref | What's implemented |
 |---|---|---|
-| Auth/RBAC | §2.7/§3.2 | Identity Platform exchange, HttpOnly access/refresh cookies, hashed rotating refresh tokens with replay revocation, CSRF checks, and role/policy foundations; migrations now cover auth/session tables, while production key management and tenant policies remain incomplete |
+| Auth/RBAC | §2.7/§3.2 | Identity Platform exchange, HttpOnly access/refresh cookies, hashed rotating refresh tokens with replay revocation, CSRF checks, role/policy foundations, clean beta schema migrations, and forced tenant RLS; production key management and live PostgreSQL CI verification remain |
 | Allocation | §5 | Deterministic scoring and API foundation; production database, locking, large-run worker, and SLO validation remain incomplete |
 | Outbox | §2.4 | Same-transaction outbox model; relay is in-process and is not yet a Pub/Sub publisher |
 | AI tools | §4 | Tool authorization contracts; tool executors are mocks, not production Vertex/domain implementations |
@@ -22,7 +23,8 @@ Existing POC tables and records must remain untouched.
   200-credit monthly AI quota per workspace; no project-wide hard spend cap was
   selected. Distinct project IDs and the billing account ID have been supplied;
   verify the projects exist and are linked to that billing account before apply.
-- No migration or modification of existing POC data/tables.
+- Beta does not copy or migrate POC data. Do not provision against a database
+  containing POC tables without reviewing the documented clean-database setup.
 - Chat, realtime, Billing, vouchers, Reports, Analytics, Files, Gantt UI,
   Support, ML, BYOK, visual ingestion, and non-GitHub integrations are deferred
   or out of scope as recorded in the PRD.
@@ -44,15 +46,18 @@ Existing POC tables and records must remain untouched.
 
 ## Database migrations and isolation
 
-- Production startup never runs `Base.metadata.create_all()`. Run reviewed
-  Alembic revisions before deploying; the initial revision adds only identity
-  and session tables and requires the existing `users` table.
-- Production startup verifies the Alembic head and fails closed unless every
-  public database table has forced RLS plus a policy and the application role
-  does not have `BYPASSRLS`.
-- RLS policies are not installed yet. Applying tenant policies to existing
-  POC tables is deliberately blocked until an approved plan preserves the
-  explicit no-touch constraint; see `migrations/README.md`.
+- Production startup never runs `Base.metadata.create_all()`. Reviewed Alembic
+  revisions create the beta core and auth/session tables, then enable forced
+  RLS and least-privilege app grants. The migration role owns tables; the app
+  role is a non-owner without `BYPASSRLS`. Audit grants are SELECT/INSERT only.
+- Requests set transaction-local user context and derive workspace context
+  from route/query resource IDs and validated membership. Startup verifies the
+  migration head, active app role, ownership, and forced RLS on every public
+  table except the named `alembic_version` allowlist.
+- `.github/workflows/backend-ci.yml` provisions PostgreSQL 16 and tests
+  cross-workspace isolation/permissions as `allocra_app`. The workflow has not
+  yet been observed passing in GitHub Actions; do not treat tenant isolation
+  as launch-validated until it does.
 
 ## Run it
 
@@ -76,9 +81,8 @@ production acceptance.
 
 ## Remaining beta-critical work
 
-1. Agree on a POC-safe path to enable tenant RLS policies and per-request
-   workspace context; production startup currently blocks until every table is
-   protected.
+1. Run and verify the PostgreSQL 16 RLS CI workflow, including role bootstrap,
+   migration execution, transaction-local context, and cross-workspace writes.
 2. Move session signing to managed key rotation via Cloud KMS.
 3. Implement and test permission-filtered text knowledge ingestion/retrieval,
    live Vertex AI Q&A, and actual allocation/Gantt-analysis tool handlers.

@@ -1,30 +1,19 @@
-"""Add Allocra identity and refresh-session tables without altering POC tables.
+"""Add Allocra refresh-session tables.
 
 Revision ID: 20261216_01
-Revises:
+Revises: 20261216_00
 Create Date: 2026-12-16
 """
 from alembic import op
 import sqlalchemy as sa
 
 revision = "20261216_01"
-down_revision = None
+down_revision = "20261216_00"
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
-    op.create_table(
-        "identity_links",
-        sa.Column("id", sa.String(), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
-        sa.Column("provider_subject", sa.String(), nullable=False),
-        sa.Column("created_at", sa.DateTime(), nullable=False),
-        sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
-        sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("provider_subject", name="uq_identity_provider_subject"),
-        sa.UniqueConstraint("user_id", name="uq_identity_link_user"),
-    )
     op.create_table(
         "auth_sessions",
         sa.Column("id", sa.String(), nullable=False),

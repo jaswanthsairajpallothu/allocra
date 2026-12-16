@@ -2,7 +2,7 @@ from logging.config import fileConfig
 import os
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, pool, text
 
 from app.core.database import Base
 from app.models import models  # noqa: F401
@@ -28,6 +28,7 @@ def run_migrations_offline() -> None:
         compare_type=True,
     )
     with context.begin_transaction():
+        context.execute("SET ROLE allocra_migrator")
         context.run_migrations()
 
 
@@ -38,6 +39,7 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
+        connection.execute(text("SET ROLE allocra_migrator"))
         context.configure(
             connection=connection,
             target_metadata=target_metadata,

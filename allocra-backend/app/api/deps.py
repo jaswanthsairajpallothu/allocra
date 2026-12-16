@@ -1,17 +1,25 @@
 import os
 from datetime import datetime, timezone
 
-from fastapi import Cookie, Depends, Header
+from fastapi import Cookie, Depends, Header, Request
 import jwt
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, set_rls_context
 from app.core.errors import AuthConfigurationError, AuthRequired
 from app.core.security import Principal, PrincipalType
-from app.models.models import AuthSession, ProjectMembership, WorkspaceMembership
+from app.models.models import (
+    AllocationRun,
+    AuthSession,
+    Project,
+    ProjectMembership,
+    Task,
+    WorkspaceMembership,
+)
 
 
 def get_principal(
+    request: Request,
     authorization: str | None = Header(default=None),
     access_cookie: str | None = Cookie(default=None, alias="allocra_access"),
     x_demo_user_id: str | None = Header(default=None),
@@ -51,6 +59,7 @@ def get_principal(
         ):
             raise AuthRequired("Invalid session token.")
 
+        set_rls_context(db, user_id)
         session = db.get(AuthSession, session_id)
         if (
             not session
@@ -71,20 +80,50 @@ def get_principal(
     else:
         raise AuthRequired("Authorization is required.")
 
+    workspace_id = (
+        request.path_params.get("workspace_id")
+        or request.query_params.get("workspace_id")
+        or x_workspace_id
+    )
+    project_id = (
+        request.path_params.get("project_id")
+        or request.query_params.get("project_id")
+        or x_project_id
+    )
+    task_id = request.path_params.get("task_id")
+    allocation_run_id = request.path_params.get("run_id")
+
+    if task_id:
+        task = db.get(Task, task_id)
+        if task:
+            project_id = task.project_id
+    if allocation_run_id:
+        allocation_run = db.get(AllocationRun, allocation_run_id)
+        if allocation_run:
+            project_id = allocation_run.project_id
+    if project_id:
+        project = db.get(Project, project_id)
+        if project:
+            if workspace_id and workspace_id != project.workspace_id:
+                raise AuthRequired("Workspace context does not match the requested project.")
+            workspace_id = project.workspace_id
+
     workspace_role = None
-    if x_workspace_id:
+    if workspace_id:
         wm = (
             db.query(WorkspaceMembership)
-            .filter_by(workspace_id=x_workspace_id, user_id=user_id)
+            .filter_by(workspace_id=workspace_id, user_id=user_id)
             .first()
         )
-        workspace_role = wm.role if wm else None
+        if wm:
+            set_rls_context(db, user_id, workspace_id)
+            workspace_role = wm.role
 
     project_role = None
-    if x_project_id:
+    if project_id:
         pm = (
             db.query(ProjectMembership)
-            .filter_by(project_id=x_project_id, user_id=user_id)
+            .filter_by(project_id=project_id, user_id=user_id)
             .first()
         )
         project_role = pm.role if pm else None

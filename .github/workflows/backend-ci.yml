@@ -1,0 +1,54 @@
+name: Backend CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: allocra
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d allocra"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: allocra-backend/requirements.txt
+      - name: Install backend dependencies
+        run: python -m pip install -r requirements.txt
+        working-directory: allocra-backend
+      - name: Bootstrap isolated PostgreSQL test roles
+        run: python scripts/bootstrap_ci_db.py
+        working-directory: allocra-backend
+        env:
+          CI_POSTGRES_ADMIN_URL: postgresql+psycopg://postgres:postgres@localhost:5432/allocra
+      - name: Apply migrations as allocra_migrator
+        run: python -m alembic upgrade head
+        working-directory: allocra-backend
+        env:
+          DATABASE_URL: postgresql+psycopg://allocra_migrator_login:allocra-ci-only@localhost:5432/allocra
+      - name: Run unit and PostgreSQL RLS isolation tests
+        run: python -m pytest -q
+        working-directory: allocra-backend
+        env:
+          ALLOCRA_MIGRATOR_DATABASE_URL: postgresql+psycopg://allocra_migrator_login:allocra-ci-only@localhost:5432/allocra
+          ALLOCRA_APP_DATABASE_URL: postgresql+psycopg://allocra_app_login:allocra-ci-only@localhost:5432/allocra

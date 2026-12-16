@@ -9,11 +9,10 @@ from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
 import jwt
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_principal
-from app.core.database import get_db
+from app.core.database import get_db, set_rls_context
 from app.core.errors import (
     AuthConfigurationError,
     AuthRequired,
@@ -21,7 +20,7 @@ from app.core.errors import (
     SessionRefreshRequired,
 )
 from app.core.security import Principal
-from app.models.models import AuthSession, IdentityLink, RefreshToken, User
+from app.models.models import AuthSession, RefreshToken, User
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -143,6 +142,45 @@ def _create_access_token(user_id: str, session_id: str, now: datetime) -> str:
     )
 
 
+def _create_refresh_token(user_id: str, session_id: str, now: datetime) -> str:
+    return jwt.encode(
+        {
+            "sub": user_id,
+            "sid": session_id,
+            "jti": secrets.token_urlsafe(32),
+            "iat": now,
+            "exp": now + REFRESH_TTL,
+            "type": "refresh",
+            "iss": SESSION_ISSUER,
+            "aud": SESSION_AUDIENCE,
+        },
+        _session_secret(),
+        algorithm="HS256",
+    )
+
+
+def _decode_refresh_token(raw_token: str, verify_exp: bool = True) -> dict:
+    try:
+        claims = jwt.decode(
+            raw_token,
+            _session_secret(),
+            algorithms=["HS256"],
+            issuer=SESSION_ISSUER,
+            audience=SESSION_AUDIENCE,
+            options={"verify_exp": verify_exp},
+        )
+    except jwt.PyJWTError as error:
+        raise AuthRequired("Refresh session is invalid or expired.") from error
+    if (
+        claims.get("type") != "refresh"
+        or not isinstance(claims.get("sub"), str)
+        or not isinstance(claims.get("sid"), str)
+        or not isinstance(claims.get("jti"), str)
+    ):
+        raise AuthRequired("Refresh session is invalid or expired.")
+    return claims
+
+
 def _find_or_create_user(db: Session, claims: dict) -> User:
     subject = claims.get("sub")
     email = claims.get("email")
@@ -150,29 +188,23 @@ def _find_or_create_user(db: Session, claims: dict) -> User:
         raise AuthRequired("Identity Platform token has no subject.")
     if not isinstance(email, str) or not email.strip():
         raise AuthRequired("An email address is required for this account.")
+    if claims.get("email_verified") is not True:
+        raise AuthRequired("Verify the email address before creating an account.")
 
-    identity = db.query(IdentityLink).filter_by(provider_subject=subject).first()
-    if identity:
-        user = db.get(User, identity.user_id)
-        if not user:
-            raise AuthConfigurationError("Identity link has no corresponding user.")
-        return user
-
+    set_rls_context(db, subject)
     normalized_email = email.strip().lower()
-    user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
-    if user and claims.get("email_verified") is not True:
-        raise AuthRequired("Verify the email address before linking this account.")
+    user = db.get(User, subject)
     if not user:
         name = claims.get("name")
         user = User(
+            id=subject,
             email=normalized_email,
             name=name.strip() if isinstance(name, str) and name.strip() else normalized_email,
         )
         db.add(user)
         db.flush()
-
-    db.add(IdentityLink(user_id=user.id, provider_subject=subject))
-    db.flush()
+    elif user.email != normalized_email:
+        user.email = normalized_email
     return user
 
 
@@ -220,9 +252,11 @@ def create_session(
     db.add(session)
     db.flush()
 
-    raw_refresh_token = secrets.token_urlsafe(48)
+    raw_refresh_token = _create_refresh_token(user.id, session.id, now)
+    refresh_claims = _decode_refresh_token(raw_refresh_token)
     db.add(
         RefreshToken(
+            id=refresh_claims["jti"],
             session_id=session.id,
             token_hash=_token_hash(raw_refresh_token),
             created_at=now.replace(tzinfo=None),
@@ -276,14 +310,17 @@ def refresh_session(
         raise SessionRefreshRequired("A refresh session is required.")
     csrf_token = _csrf_token(request)
 
+    claims = _decode_refresh_token(raw_token)
+    user_id = claims["sub"]
+    session_id = claims["sid"]
+    set_rls_context(db, user_id)
     now = _utcnow_naive()
-    token = (
-        db.query(RefreshToken)
-        .filter_by(token_hash=_token_hash(raw_token))
-        .with_for_update()
-        .first()
-    )
-    if not token:
+    token = db.get(RefreshToken, claims["jti"], with_for_update=True)
+    if (
+        not token
+        or token.session_id != session_id
+        or not hmac.compare_digest(token.token_hash, _token_hash(raw_token))
+    ):
         raise AuthRequired("Refresh session is invalid or expired.")
 
     session = db.get(AuthSession, token.session_id)
@@ -305,8 +342,13 @@ def refresh_session(
             db.commit()
         raise AuthRequired("Refresh session is invalid or expired.")
 
-    next_raw_token = secrets.token_urlsafe(48)
-    next_token_id = secrets.token_hex(6)
+    next_raw_token = _create_refresh_token(
+        user_id,
+        session.id,
+        now.replace(tzinfo=timezone.utc),
+    )
+    next_claims = _decode_refresh_token(next_raw_token)
+    next_token_id = next_claims["jti"]
     next_token = RefreshToken(
         id=next_token_id,
         session_id=session.id,
@@ -337,20 +379,10 @@ def logout(
 ):
     raw_refresh_token = request.cookies.get(REFRESH_COOKIE)
     raw_access_token = request.cookies.get(ACCESS_COOKIE)
-    if raw_refresh_token or raw_access_token:
-        _csrf_token(request)
-
-    now = _utcnow_naive()
-    session = None
+    claims = None
     if raw_refresh_token:
-        token = (
-            db.query(RefreshToken)
-            .filter_by(token_hash=_token_hash(raw_refresh_token))
-            .first()
-        )
-        if token:
-            session = db.get(AuthSession, token.session_id)
-    if not session and raw_access_token:
+        claims = _decode_refresh_token(raw_refresh_token, verify_exp=False)
+    elif raw_access_token:
         try:
             claims = jwt.decode(
                 raw_access_token,
@@ -361,7 +393,34 @@ def logout(
                 options={"verify_exp": False},
             )
         except jwt.PyJWTError:
-            claims = {}
+            claims = None
+        if claims and (
+            claims.get("type") != "access"
+            or not isinstance(claims.get("sub"), str)
+            or not isinstance(claims.get("sid"), str)
+        ):
+            claims = None
+
+    if raw_refresh_token or raw_access_token:
+        _csrf_token(request)
+
+    if claims and isinstance(claims.get("sub"), str):
+        set_rls_context(db, claims["sub"])
+
+    now = _utcnow_naive()
+    session = None
+    if raw_refresh_token:
+        token = db.get(RefreshToken, claims["jti"]) if claims else None
+        if token and not hmac.compare_digest(
+            token.token_hash,
+            _token_hash(raw_refresh_token),
+        ):
+            token = None
+        if token and claims and token.session_id != claims["sid"]:
+            token = None
+        if token:
+            session = db.get(AuthSession, token.session_id)
+    if not session and claims:
         session_id = claims.get("sid")
         if isinstance(session_id, str):
             session = db.get(AuthSession, session_id)

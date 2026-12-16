@@ -5,8 +5,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_principal
-from app.core.database import get_db
-from app.core.errors import ValidationError
+from app.core.database import get_db, set_rls_context
+from app.core.errors import AuthRequired, ValidationError
 from app.core.security import Principal
 from app.models.models import User, Workspace, WorkspaceMembership
 from app.services.outbox import emit_event
@@ -27,14 +27,13 @@ def create_workspace(body: CreateWorkspaceIn, principal: Principal = Depends(get
 
     user = db.get(User, principal.user_id)
     if user is None:
-        user = User(id=principal.user_id, email=f"{principal.user_id}@demo.local", name=principal.user_id)
-        db.add(user)
-        db.flush()
+        raise AuthRequired("Authenticated user profile is unavailable.")
 
     ws = Workspace(name=body.name, monitoring_mode=body.monitoring_mode, owner_user_id=user.id)
     db.add(ws)
     db.flush()
 
+    set_rls_context(db, user.id, ws.id)
     db.add(WorkspaceMembership(workspace_id=ws.id, user_id=user.id, role="OWNER"))
 
     emit_event(

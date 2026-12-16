@@ -4,7 +4,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.errors import AuthConfigurationError
 
 
-EXPECTED_MIGRATION_HEAD = "20261216_01"
+EXPECTED_MIGRATION_HEAD = "20261216_02"
+RLS_GLOBAL_TABLE_ALLOWLIST = frozenset({"alembic_version"})
 
 _MIGRATION_VERSION_QUERY = text(
     "SELECT version_num FROM alembic_version"
@@ -22,12 +23,22 @@ _RLS_TABLES_QUERY = text(
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = current_schema()
       AND c.relkind IN ('r', 'p')
-      AND c.relname <> 'alembic_version'
     ORDER BY c.relname
     """
 )
 _ROLE_BYPASS_QUERY = text(
-    "SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user"
+    "SELECT current_user, rolbypassrls, rolsuper "
+    "FROM pg_roles WHERE rolname = current_user"
+)
+_ROLE_OWNERSHIP_QUERY = text(
+    """
+    SELECT c.relname
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = current_schema()
+      AND c.relkind IN ('r', 'p')
+      AND c.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+    """
 )
 
 
@@ -53,16 +64,32 @@ def verify_postgres_rls(engine: Engine) -> None:
         )
 
     with engine.connect() as connection:
-        role_bypass = connection.execute(_ROLE_BYPASS_QUERY).scalar_one_or_none()
-        if role_bypass is None or role_bypass:
+        role_bypass = connection.execute(_ROLE_BYPASS_QUERY).one_or_none()
+        if (
+            role_bypass is None
+            or role_bypass[0] != "allocra_app"
+            or role_bypass[1]
+            or role_bypass[2]
+        ):
             raise AuthConfigurationError(
-                "The production database role must exist and must not BYPASSRLS."
+                "The active database role must be non-superuser allocra_app without BYPASSRLS."
+            )
+
+        owned_tables = connection.execute(_ROLE_OWNERSHIP_QUERY).scalars().all()
+        if owned_tables:
+            raise AuthConfigurationError(
+                "allocra_app must not own database tables: " + ", ".join(owned_tables)
             )
 
         unprotected_tables = [
             row.relname
             for row in connection.execute(_RLS_TABLES_QUERY)
-            if not row.relrowsecurity or not row.relforcerowsecurity or not row.has_policy
+            if row.relname not in RLS_GLOBAL_TABLE_ALLOWLIST
+            and (
+                not row.relrowsecurity
+                or not row.relforcerowsecurity
+                or not row.has_policy
+            )
         ]
 
     if unprotected_tables:

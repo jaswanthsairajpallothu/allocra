@@ -11,7 +11,7 @@ def test_migration_head_check_accepts_current_revision():
         connection.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
         connection.execute(
             text("INSERT INTO alembic_version (version_num) VALUES (:version)"),
-            {"version": "20261216_01"},
+            {"version": "20261216_02"},
         )
 
     verify_migration_head(engine)

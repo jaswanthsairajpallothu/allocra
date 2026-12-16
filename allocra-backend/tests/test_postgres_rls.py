@@ -74,7 +74,7 @@ def test_allocra_app_cannot_read_or_write_another_workspace():
                         "VALUES (:id, :workspace, :user, 'OWNER')"
                     ),
                     {
-                        "id": f"membership-{suffix}-{user_id[-1]}",
+                        "id": f"membership-{user_id}",
                         "workspace": workspace_id,
                         "user": user_id,
                     },

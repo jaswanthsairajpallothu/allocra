@@ -55,9 +55,9 @@ Beta uses a clean database; POC data is not copied or migrated. See
   migration head, active app role, ownership, and forced RLS on every public
   table except the named `alembic_version` allowlist.
 - `.github/workflows/backend-ci.yml` provisions PostgreSQL 16 and tests
-  cross-workspace isolation/permissions as `allocra_app`. The workflow has not
-  yet been observed passing in GitHub Actions; do not treat tenant isolation
-  as launch-validated until it does.
+  cross-workspace isolation/permissions as `allocra_app`. Passing this CI check
+  validates the tested migration and isolation cases, not production launch
+  readiness or the full v5 acceptance suite.
 
 ## Run it
 

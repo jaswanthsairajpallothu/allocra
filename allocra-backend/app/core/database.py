@@ -23,13 +23,9 @@ engine = create_engine(
 )
 
 if environment in {"prod", "production"}:
-    @event.listens_for(engine, "connect")
-    def _assume_application_role(dbapi_connection, connection_record) -> None:
-        cursor = dbapi_connection.cursor()
-        try:
-            cursor.execute("SET ROLE allocra_app")
-        finally:
-            cursor.close()
+    @event.listens_for(engine, "begin")
+    def _assume_application_role(connection) -> None:
+        connection.exec_driver_sql("SET LOCAL ROLE allocra_app")
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 

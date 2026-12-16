@@ -14,8 +14,9 @@ Run `migrations/bootstrap_roles.sql` once as the database administrator. Then
 provision separate login principals via the approved Secret Manager/IAM path
 and grant them membership in the `allocra_migrator` and `allocra_app` roles.
 The migration connection must be a member of `allocra_migrator`; the API
-connection must be a member of `allocra_app`. The API sets `ROLE allocra_app`
-on connect; Alembic sets `ROLE allocra_migrator`. Neither group role has
+connection must be a member of `allocra_app`. The API sets
+`LOCAL ROLE allocra_app` at the start of each transaction; Alembic sets
+`ROLE allocra_migrator`. Neither group role has
 `BYPASSRLS`; the app role does not own tables.
 
 Set `DATABASE_URL` for the migration login through the deployment secret

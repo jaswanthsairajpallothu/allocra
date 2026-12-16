@@ -29,13 +29,9 @@ def _set_context(connection, user_id: str, workspace_id: str = "") -> None:
 def test_allocra_app_cannot_read_or_write_another_workspace():
     migrator = create_engine(MIGRATOR_URL)
     app = create_engine(APP_URL)
-    @event.listens_for(app, "connect")
-    def _assume_app_role(dbapi_connection, connection_record):
-        cursor = dbapi_connection.cursor()
-        try:
-            cursor.execute("SET ROLE allocra_app")
-        finally:
-            cursor.close()
+    @event.listens_for(app, "begin")
+    def _assume_app_role(connection):
+        connection.exec_driver_sql("SET LOCAL ROLE allocra_app")
 
     verify_migration_head(app)
     verify_postgres_rls(app)
@@ -100,7 +96,6 @@ def test_allocra_app_cannot_read_or_write_another_workspace():
                 )
 
         with app.begin() as connection:
-            connection.exec_driver_sql("SET ROLE allocra_app")
             _set_context(connection, user_a, workspace_a)
             visible_count = connection.execute(
                 text("SELECT count(*) FROM tasks WHERE id = :task_id"),

@@ -8,7 +8,7 @@ Existing POC tables and records must remain untouched.
 
 | Subsystem | PRD ref | What's implemented |
 |---|---|---|
-| Auth/RBAC | §2.7/§3.2 | Identity Platform exchange, HttpOnly access/refresh cookies, hashed rotating refresh tokens with replay revocation, CSRF checks, and role/policy foundations; production key management, migrations, and tenant enforcement remain incomplete |
+| Auth/RBAC | §2.7/§3.2 | Identity Platform exchange, HttpOnly access/refresh cookies, hashed rotating refresh tokens with replay revocation, CSRF checks, and role/policy foundations; migrations now cover auth/session tables, while production key management and tenant policies remain incomplete |
 | Allocation | §5 | Deterministic scoring and API foundation; production database, locking, large-run worker, and SLO validation remain incomplete |
 | Outbox | §2.4 | Same-transaction outbox model; relay is in-process and is not yet a Pub/Sub publisher |
 | AI tools | §4 | Tool authorization contracts; tool executors are mocks, not production Vertex/domain implementations |
@@ -42,6 +42,18 @@ Existing POC tables and records must remain untouched.
   bootstraps the readable CSRF token needed for cross-origin credentialed API
   calls.
 
+## Database migrations and isolation
+
+- Production startup never runs `Base.metadata.create_all()`. Run reviewed
+  Alembic revisions before deploying; the initial revision adds only identity
+  and session tables and requires the existing `users` table.
+- Production startup verifies the Alembic head and fails closed unless every
+  public database table has forced RLS plus a policy and the application role
+  does not have `BYPASSRLS`.
+- RLS policies are not installed yet. Applying tenant policies to existing
+  POC tables is deliberately blocked until an approved plan preserves the
+  explicit no-touch constraint; see `migrations/README.md`.
+
 ## Run it
 
 ```bash
@@ -64,9 +76,9 @@ production acceptance.
 
 ## Remaining beta-critical work
 
-1. Add reviewed Alembic migrations for the identity/session tables, then replace
-   production startup `create_all()`; implement PostgreSQL RLS and tenant context
-   without touching POC tables.
+1. Agree on a POC-safe path to enable tenant RLS policies and per-request
+   workspace context; production startup currently blocks until every table is
+   protected.
 2. Move session signing to managed key rotation via Cloud KMS.
 3. Implement and test permission-filtered text knowledge ingestion/retrieval,
    live Vertex AI Q&A, and actual allocation/Gantt-analysis tool handlers.

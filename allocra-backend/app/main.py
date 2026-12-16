@@ -16,6 +16,7 @@ from app.api import (
     routes_workspaces,
 )
 from app.core.database import Base, engine
+from app.core.db_readiness import verify_migration_head, verify_postgres_rls
 from app.core.errors import AllocraError, allocra_exception_handler
 
 environment = os.getenv("ENVIRONMENT", "dev").lower()
@@ -105,7 +106,10 @@ def on_startup():
             )
         if not os.getenv("IDENTITY_PLATFORM_PROJECT_ID"):
             raise RuntimeError("IDENTITY_PLATFORM_PROJECT_ID is required in production.")
-    Base.metadata.create_all(bind=engine)
+        verify_migration_head(engine)
+        verify_postgres_rls(engine)
+    else:
+        Base.metadata.create_all(bind=engine)
 
 
 @app.get("/health")

@@ -10,10 +10,10 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-environment = os.getenv("ENVIRONMENT", "dev")
+environment = os.getenv("ENVIRONMENT", "dev").lower()
 SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL")
 if not SQLALCHEMY_DATABASE_URL:
-    if environment == "prod":
+    if environment in {"prod", "production"}:
         raise RuntimeError("DATABASE_URL is required in production.")
     SQLALCHEMY_DATABASE_URL = "sqlite:///./allocra.db"
 

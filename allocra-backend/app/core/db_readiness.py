@@ -30,6 +30,15 @@ _ROLE_BYPASS_QUERY = text(
     "SELECT current_user, rolbypassrls, rolsuper "
     "FROM pg_roles WHERE rolname = current_user"
 )
+_AUDIT_PRIVILEGES_QUERY = text(
+    """
+    SELECT has_table_privilege('allocra_app', 'public.audit_logs', 'SELECT'),
+           has_table_privilege('allocra_app', 'public.audit_logs', 'INSERT'),
+           has_table_privilege('allocra_app', 'public.audit_logs', 'UPDATE'),
+           has_table_privilege('allocra_app', 'public.audit_logs', 'DELETE'),
+           has_table_privilege('allocra_app', 'public.audit_logs', 'TRUNCATE')
+    """
+)
 _ROLE_OWNERSHIP_QUERY = text(
     """
     SELECT c.relname
@@ -73,6 +82,16 @@ def verify_postgres_rls(engine: Engine) -> None:
         ):
             raise AuthConfigurationError(
                 "The active database role must be non-superuser allocra_app without BYPASSRLS."
+            )
+
+        audit_privileges = connection.execute(_AUDIT_PRIVILEGES_QUERY).one()
+        if (
+            not audit_privileges[0]
+            or not audit_privileges[1]
+            or any(audit_privileges[2:])
+        ):
+            raise AuthConfigurationError(
+                "The allocra_app audit_logs role must have SELECT and INSERT only."
             )
 
         owned_tables = connection.execute(_ROLE_OWNERSHIP_QUERY).scalars().all()

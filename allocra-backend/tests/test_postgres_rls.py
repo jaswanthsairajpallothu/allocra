@@ -6,6 +6,7 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.db_readiness import verify_migration_head, verify_postgres_rls
+from app.core.errors import AuthConfigurationError
 
 MIGRATOR_URL = os.getenv("ALLOCRA_MIGRATOR_DATABASE_URL")
 APP_URL = os.getenv("ALLOCRA_APP_DATABASE_URL")
@@ -34,6 +35,18 @@ def test_allocra_app_cannot_read_or_write_another_workspace():
         connection.exec_driver_sql("SET LOCAL ROLE allocra_app")
 
     verify_migration_head(app)
+    verify_postgres_rls(app)
+
+    with migrator.begin() as connection:
+        connection.exec_driver_sql("SET ROLE allocra_migrator")
+        connection.exec_driver_sql("GRANT UPDATE ON audit_logs TO allocra_app")
+    try:
+        with pytest.raises(AuthConfigurationError, match="audit_logs"):
+            verify_postgres_rls(app)
+    finally:
+        with migrator.begin() as connection:
+            connection.exec_driver_sql("SET ROLE allocra_migrator")
+            connection.exec_driver_sql("REVOKE UPDATE ON audit_logs FROM allocra_app")
     verify_postgres_rls(app)
 
     suffix = uuid4().hex

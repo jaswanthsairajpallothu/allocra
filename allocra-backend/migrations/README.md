@@ -35,4 +35,6 @@ transaction. Tenant tables use `NULLIF(current_setting(...), '')` policies;
 `alembic_version` is the only named global RLS allowlist entry. `audit_logs`
 grants the app role only `SELECT` and `INSERT`. Production startup refuses an
 incorrect migration head, missing RLS policies, non-forced RLS, or a database
-role other than `allocra_app` / with `BYPASSRLS`.
+role other than `allocra_app` / with `BYPASSRLS`. It also fails startup if the
+app role lacks audit `SELECT`/`INSERT` or gains `UPDATE`, `DELETE`, or
+`TRUNCATE` access.

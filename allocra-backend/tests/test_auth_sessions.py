@@ -15,7 +15,7 @@ from app.api.routes_auth import (
     logout,
     refresh_session,
 )
-from app.core.errors import AuthRequired, Forbidden, SessionRefreshRequired
+from app.core.errors import AuthRequired, Conflict, Forbidden, SessionRefreshRequired
 from app.models.models import (
     AllocationRun,
     AuthSession,
@@ -125,6 +125,20 @@ def test_identity_exchange_sets_secure_http_only_cookies(monkeypatch, db_session
             x_workspace_id=None,
             db=db_session,
         )
+
+
+def test_identity_exchange_rejects_email_already_owned_by_another_subject(
+    monkeypatch, db_session
+):
+    db_session.add(
+        User(id="existing-identity", email="user@example.com", name="Existing User")
+    )
+    db_session.flush()
+
+    with pytest.raises(Conflict, match="account already exists"):
+        _create_test_session(monkeypatch, db_session)
+
+    assert db_session.query(AuthSession).count() == 0
 
 
 @pytest.mark.parametrize(

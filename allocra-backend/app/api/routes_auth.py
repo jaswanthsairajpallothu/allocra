@@ -16,6 +16,7 @@ from app.core.database import get_db, set_rls_context
 from app.core.errors import (
     AuthConfigurationError,
     AuthRequired,
+    Conflict,
     Forbidden,
     SessionRefreshRequired,
 )
@@ -195,6 +196,9 @@ def _find_or_create_user(db: Session, claims: dict) -> User:
     normalized_email = email.strip().lower()
     user = db.get(User, subject)
     if not user:
+        existing_email = db.query(User.id).filter_by(email=normalized_email).first()
+        if existing_email:
+            raise Conflict("An account already exists for this email address.")
         name = claims.get("name")
         user = User(
             id=subject,
